@@ -77,7 +77,9 @@ In this example we are adding a script to bpmn:startEvent
     
 ```
 # Data Scope
-By Default all data elements belong to the root such as the case here
+
+The entire execution will have one data scope object, shared among all nodes except SubProcess and Loops (Multi-instances), 
+each will have own item part of the data object
 
 ![Image description](Data_BuyUsedCar.png)
 
