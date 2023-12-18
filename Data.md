@@ -6,8 +6,10 @@
 
 
 # Instance Data
+<details>
+<summary>
 Instance Data can be manipulated in several ways:
-
+</summary>
 ## As Input to Engine calls
 
 ```javascript
@@ -76,6 +78,8 @@ In this example we are adding a script to bpmn:startEvent
     </bpmn:startEvent>
     
 ```
+</details>
+
 # Data Scope
 
 The entire execution will have one data scope object, shared among all nodes except SubProcess and Loops (Multi-instances), 
@@ -83,7 +87,7 @@ each will have own item part of the data object
 
 ![Image description](Data_BuyUsedCar.png)
 
-However, for SubProcess and Loop elements a seperate scope 
+However, for SubProcess and Loop elements a separate scope 
 
 ![Image description](Data_Scripts_Services_model.png)
 ![Image description](Data_Scripts_Services.png)
