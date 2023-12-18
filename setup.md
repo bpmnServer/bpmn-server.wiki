@@ -1,4 +1,29 @@
+# Installation
+## installation of bpmn-server along with bpmn-web
+git clone .../bpmn-web 
+npm install
+copy sample.env .env
+edit .env file
+
+npm run setup
+npm start
+### To Update
+git pull
+npm update
+
+## installation of bpmn-client
+create a folder or use an existing project
+
+git clone .../bpmn-client-sample 
+copy sample.env .env
+edit .env file
+
+npm install
+To Update
+git pull
+npm update
 # Setup bpmn Application with bpmn-server
+
 
 ## Configuration
 
@@ -7,6 +32,17 @@ Every project must have a configuration file that is an instance of [Configurati
 This configuration file is passed to the BPMNServer constructor.
 
 For testing purposes, you can have a different configuration than production in same environemnt by passign a different object.
+
+## Environment
+things that vary between dev and production
+
+-  timers: 
+   -    forceTimersDelay
+   -    precision
+- database:
+   - MongoDB:
+            db_url
+            db
 
 ```javascript 
 
@@ -66,4 +102,22 @@ or in Typesciprt
 This is where the definition files reside, the demo WebApp contains a set of those file for you to start with.
 
 ## AppDelegate Class
+
+This class handles application specific calls
+
+    moddleOptions;
+    servicesProvider;       // to respond to all named services
+    sendEmail(to, msg, body);
+    executionStarted(execution);
+    executionEvent({ event, item, execution });
+    messageThrown(signalId, data, messageMatchingKey: any, item: IItem);
+    signalThrown(signalId, data, messageMatchingKey: any, item: IItem);
+    issueMessage(messageId, data);
+    issueSignal(messageId, data);
+    serviceCalled(serviceName,data,item: IItem);
+    scopeEval(scope, script);
+    scopeJS(scope, script);
+
+
+
 

@@ -1,11 +1,37 @@
-## Introductory Examples
-- [Buy Used Car - Using WebApp ](./examples/BuyCar-Web.md)
-- [Buy Used Car - Using API](./examples/BuyCar-Server.md)
-- [Gateway](./examples/gateway.md)
-- [Event Based Gateway ](./examples/gateway.md)
-- [Boundary Events](./examples/boundary-events.md)
 
-## Invocation Summary
+
+<!-- toc -->
+
+- Invoking Workflow Examples
+  - [Buy Used Car - Using WebApp ](./examples/BuyCar-Web.md)
+  - [Buy Used Car - Using API](./examples/BuyCar-Server.md)
+  - [Buy Used Car - Remotely Using WebServices](./examples/BuyCar-Remote.md)
+  - [Async Execution](#async-execution)
+- Process Definitions Examples
+  - [Service Task](#service-task)
+  - [Script Task](#script-task)
+  - [Conditional Flow](#conditional-flow)
+  - [Input Fields](#input-fields)
+  - [Multiple Start Event](#multiple-start-event)
+  - [Business Rule Task](#business-rule-task)
+  - [Script Extensions](#script-extensions)
+  - [Timer Event](#timer-event)
+  - [Multi-instances Tasks](#multi-instances-tasks)
+  - [SubProcess](#subprocess)
+  - [Call Process](#call-process)
+  - [Message Flow](#message-flow)
+  - [Throwing and Cathcing Messages](#throwing-and-cathcing-messages)
+  - [Input and Output Data Handling](#input-and-output-data-handling)
+  - [Gateway](./examples/gateway.md)
+  - [Event Based Gateway ](./examples/gateway.md)
+  - [Boundary Events](./examples/boundary-events.md)
+  - [UserTask Assignment](./userAssignment.md)
+
+<!-- tocstop -->
+
+## Invoking Proccess through API
+
+To Invoke a process from your code:
 
 ```javascript
     const { configuration }  = require('../configuration.js');
@@ -15,9 +41,9 @@
 
     const server = new BPMNServer(configuration, logger);
 
-    const engine = server.engine;
+    const api = new BPMNAPI(server));
 
-    let response = await engine.start('Buy Used Car');
+    let response=await api.engine.start('Leave Request',{type:'Vacation'},SystemUser);
 
     const items = response.items.filter(item => {
         return (item.status == 'wait');
@@ -26,49 +52,54 @@
     items.forEach(item => {
         console.log(`  waiting for <${item.name}> -<${item.elementId}> id: <${item.id}> `);
     });
-    const itemId = items[0].id;
 
-    console.log(`Invoking Buy id: <${itemId}>`);
+    console.log('Invoking Buy');
 
-    const input={ model: 'Thunderbird', needsRepairs: false, needsCleaning: false };
-    response = await engine.invoke({items: { id: itemId } }, input );
+    response = await api.engine.invoke({instanceId: response.execution.id, elementId: 'task_Buy' },
+        { model: 'Thunderbird', needsRepairs: false, needsCleaning: false },SystemUser);
 
     console.log("Ready to drive");
 
+    response = await api.engine.invoke({ instanceId: response.execution.id, elementId: 'task_Drive' },{},SsytemUser);
+
+    console.log(`that is it!, process is now complete status=<${response.execution.status}>`)
 ```
 ### Async Execution
 ```js
-    const logger = new Logger({ toConsole: false });
+    const api = new BPMNAPI(new BPMNServer(configuration,new Logger({ toConsole: false}),{cron:false}));
 
-    const listener = new EventEmitter();
+    console.log('starting serviceTask');
+    let response=await api.engine.start('serviceTask', { v1: 1, v2: 2 }, SystemUser, {noWait:true});
 
-    listener.on('all', function ({ context, event, }) {
-        let msg = '';
-        if (context.instance.id)
-            msg = ' instanceId: ' + context.instance.id;
-        if (context.item)
-            msg += ' Item: ' + context.item.elementId + " itemId: "+ context.item.id;
-        console.log('---Event: -->' + event + msg );
-    });
-
-    const server = new BPMNServer(configuration, logger, { cron: false });
-
-    // notice no await for next line
-    server.engine.start('serviceTask', { v1: 1, v2: 2 }, listener);
+    console.log('immediate response id',response.instance.id);
 ```
-In the above example; engine.start return immediatly, but a listener keep track of all event 
+In the above example; engine.start return immediatly, but other nodes will continue to execute 
+```js
+starting serviceTask
+immediate response id d7df99ab-f0b5-4fdf-8ac3-2701d0bf9b79
+ add service start: { v1: 1, v2: 2 }
+Add Service 5 3
+Add Service 33 25
+delaying ... 5000
+delayed is done.
+appDelegate service1 is now complete input: { repeat: '100', inputVar2: undefined } output: 1 item.data { v1: 1, v2: 2, result: 8, result2: 158 }
+ service1 end: { v1: 1, v2: 2, result: 8, result2: 158 }
+```
 
 ## Process Definitions Examples
 
 ### Service Task
-```js
+In Process definition (.bpmn file), use `implementation` attribute to define name of JavaScript/TypeScript Method to perform the Task:
+
+![Using Modeler](bb-service.PNG)
+```xml
     <bpmn:serviceTask id="serviceTask" name="Service Task" implementation="service1">
     ...
     </bpmn:serviceTask>
 ```
 
 ```js 
-class MyAppDelegate extends DefaultAppDelegate{
+class AppServices {
 
     // for services that are not defined
     async serviceCalled(item) {
@@ -83,29 +114,36 @@ class MyAppDelegate extends DefaultAppDelegate{
 
 ```
 ### Script Task
-```js
-    <bpmn:scriptTask id="scriptTask" name="Script Task">
-      <bpmn:script><![CDATA[
 
-        this.log('testing from the inside: '+this.data.loopKey);
-
-        ]]></bpmn:script>
-    ..
-    </bpmn:scriptTask>
+![Using Modeler](bb-script.PNG)
+```xml
+    <bpmn2:scriptTask id="Activity_06typtl" name="script" scriptFormat="JavaScript">
+      <bpmn2:script>
+        
+       this.log('testing from &lt;testing&gt; the inside: '+data.loopKey);
+      </bpmn2:script>
+ ..
+    </bpmn2:scriptTask>
 ```
 
 
 ### Conditional Flow
-```js
-      <bpmn:conditionExpression xsi:type="bpmn:tExpression"><![CDATA[
-      (this.needsCleaning=="Yes")
-      ]]>
-</bpmn:conditionExpression>
-    </bpmn:sequenceFlow>    
+
+![Using Modeler](bb-conditional-flow.PNG)
+```xml
+
+  <bpmn:sequenceFlow>    
+
+   <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" language="JavaScript">
+      $(data.needsCleaning=="Yes")
+   </bpmn:conditionExpression>
+  ..
 
 ```
-### Input Fields
-```js
+### Form Input Fields
+![Using Modeler](bb-form.PNG)
+
+```xml
     <bpmn:userTask id="task_Buy" name="Buy">
       <bpmn:extensionElements>
         <camunda:formData>
@@ -130,33 +168,61 @@ From the Web UI:
 From API:
 ```js
     
-    response = await server.engine.start('invoice', 
-        { reminderCounter: 0, caseId: caseId}, null, 'StartEvent_AP');
+    response = await api.engine.start('invoice', 
+        { reminderCounter: 0, caseId: caseId}, user, {startNodeId:'StartEvent_AP'});
 ```
+### Business Rule Task
+
+BPMN-Server supports Business Rules implemented through DMN-Engine
+Business Rules can be defined as a Decision Table as in this example:
+
+![Vacation Decision Table](./examples/VacationDecisionTable.PNG)
+
+Decision Table is called through 
+```js
+    <bpmn2:businessRuleTask id="Task_1lcamp6" name="Vacation"  camunda:decisionRef="Vacation">
+````
+This will load the file 'Vacation.json' form the Processes folder as defined in configuration.js
+
 ### Script Extensions
 
-Script Extensions are supported in release 1.1 and later, allowing you to add a script to any node.
+Scripts can be added to listen to two events:
+- Start before the Task is executed
+- End after the task is executed
+
+![Using Modeler](bb-event-scripts.PNG)
 
 In this example we are adding a script to bpmn:startEvent
 
-```javascript
+```xml
+    <bpmn2:extensionElements>
+      <camunda:executionListener event="start">
+        <camunda:script scriptFormat="JavaScript">
+          
+           console.log("This is the start event");
+          data.records=[1,2,3];
+          console.log(data);
 
-    <bpmn:startEvent id="StartEvent_1ohx91b">
-      <bpmn:extensionElements>
-        <camunda:script event="start"><![CDATA[
-        console.log("This is the start event");
-          this.applyInput({records:[1,2,3]});
-          console.log(this.data);
-          console.log("This is the start event");]]></camunda:script>
-      </bpmn:extensionElements>
-      <bpmn:outgoing>Flow_18xinq3</bpmn:outgoing>
-    </bpmn:startEvent>
-    
+        </camunda:script>
+      </camunda:executionListener>
+      <camunda:executionListener event="end">
+        <camunda:script scriptFormat="JavaScript">
+          
+          console.log("This is the end event");          
+
+
+          </camunda:script>
+      </camunda:executionListener>
+    </bpmn2:extensionElements>
+
+   
 ```
 
 
 ### Timer Event
-```js
+
+![Using Modeler](bb-timer.PNG)
+```xml
     <bpmn:intermediateCatchEvent id="Event_timer">
       <bpmn:incoming>Flow_1sg7v2d</bpmn:incoming>
       <bpmn:outgoing>Flow_1nku8og</bpmn:outgoing>
@@ -165,23 +231,25 @@ In this example we are adding a script to bpmn:startEvent
       </bpmn:timerEventDefinition>
     </bpmn:intermediateCatchEvent>
 ```
-More on [timers](./timers)
+More on [timers](./timers.md)
 ### Multi-instances Tasks
 
-```js
+![Using Modeler](bb-multi-instance.PNG)
+```xml
     <bpmn:scriptTask id="scriptTask" name="Script Task">
       <bpmn:incoming>Flow_159xzcz</bpmn:incoming>
       <bpmn:outgoing>Flow_0t7z2os</bpmn:outgoing>
-      <bpmn:multiInstanceLoopCharacteristics isSequential="true" camunda:collection="(this.records)" />
-      <bpmn:script><![CDATA[this.token.log('testing from the inside: '+this.token.data.loopKey);]]></bpmn:script>
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true" 
+        camunda:collection="$(data.records)" />
+      <bpmn:script><![CDATA[this.log('testing from the inside: '+data.loopKey);]]></bpmn:script>
     </bpmn:scriptTask>
 ```
-For Multi-instance data handling [see](./data)
-### SubProcess
-```js
-```
+For Multi-instance data handling [see](./data.md)
+
 ### Call Process
-```js
+
+![Using Modeler](bb-call.PNG)
+```xml
     <bpmn:callActivity id="activity_call" name="Call Task" calledElement="loop">
     ...
     </bpmn:callActivity>
@@ -195,16 +263,18 @@ In the above example 'loop' is the name of process to be called.
 ### Throwing and Cathcing Messages
 In this example, we will demonstrate how can two seperate processes communicate through "Messages"
 
+![Using Modeler](bb-message.PNG)
+
 #### 1 Throw a message with data
 When a process throw a message, bpmn-server checks if there is another process that can catch this message before dispatching it to AppDelegate.
 
-```js
+```xml
     <bpmn2:intermediateThrowEvent id="throw_msg1" name="msg1">
       <bpmn2:messageEventDefinition id="messageEventDef1" messageRef="Msg1" />
       <bpmn2:extensionElements>
-        <camunda:script event="transformOutput"><![CDATA[
-        this.context.response.output={caseId: this.token.data.caseId};
-        this.context.response.messageMatchingKey={'data.caseId': this.token.data.caseId };
+        <camunda:script event="start"><![CDATA[
+        input.caseId= data.caseId;
+        this.messageMatchingKey={'data.caseId': data.caseId };
         ]]></camunda:script>
       </bpmn2:extensionElements>
       ...
@@ -216,7 +286,7 @@ The above will through a messsage as follows:
 
 #### 2 Catch a message with data
 The second process defines a start event to catch the message `Msg1`
-```js
+```xml
     <bpmn2:startEvent id="StartEvent_1w66wpl" name="msg1">
       ...
       <bpmn2:messageEventDefinition id="messageEventDef4" messageRef="Msg1" />
@@ -228,13 +298,15 @@ Therefore, the system will create a new instance of the second process and assig
 #### 3 Throw a message with data and a Key
 
 In addition, the second process sends a confirmation message `Confirm1` to the first process
-```js
+```xml
     <bpmn2:intermediateThrowEvent id="throw_confirm1" name="confirm1">
       <bpmn2:messageEventDefinition id="messageEventDef2" messageRef="Confirm1" />
       <bpmn2:extensionElements>
         <camunda:script event="transformOutput"><![CDATA[
-        this.context.response.output={confirm: true};
-        this.context.response.messageMatchingKey={'data.caseId': this.token.data.caseId };
+
+        this.output.confirm=true;
+        this.context.messageMatchingKey={'data.caseId': this.token.data.caseId };
+
         ]]></camunda:script>
       </bpmn2:extensionElements>
         ...
@@ -253,37 +325,5 @@ Howerver, the challenge here is that make sure the message is sent to the specif
 
 ### Input and Output Data Handling
 
-```js
-    <bpmn2:serviceTask id="Task_1gpov6r" name="add" implementation="add">
-      
-      <bpmn2:extensionElements>
-        <camunda:script event="transformOutput"><![CDATA[
-        this.context.response.output={v1: this.data.v1 , v2: this.data.v2};
-        ]]></camunda:script>
-        <camunda:script event="transformInput"><![CDATA[
-        this.data.result=this.context.response.input;
-        ]]></camunda:script>
-      </bpmn2:extensionElements>
-      
-      <bpmn2:incoming>SequenceFlow_0cr3d6e</bpmn2:incoming>
-      <bpmn2:outgoing>SequenceFlow_1kdq5qw</bpmn2:outgoing>
-    </bpmn2:serviceTask>
-```
-AppDelegate.ts has a service:
-
-```js
-    async add({ v1, v2 }) {
-        console.log("Add Service");
-        console.log(v1, v2);
-        return v1 + v2;
-    }
-```
-    To test the above:
-```js
-    const server = new BPMNServer(configuration, logger, { cron: false });
-    let response = await server.engine.start('serviceTask', { v1: 1, v2: 2 });
-    console.log(response.instance.data)
-```
-Output:
-{ v1: 1, v2: 2, result: 3 }
+[this for details](data.md#Input-Output_Data)
 
